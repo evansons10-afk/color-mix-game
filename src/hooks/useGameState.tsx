@@ -49,6 +49,11 @@ export interface MixOutcome {
   hex: string;
 }
 
+export interface HintPair {
+  aId: string; aName: string; aHex: string; aRgb: Rgb; aDepth: number;
+  bId: string; bName: string; bHex: string; bRgb: Rgb; bDepth: number;
+}
+
 interface GameContextValue {
   state: GameState;
   level: number;
@@ -56,10 +61,16 @@ interface GameContextValue {
   mix: (ingredients: Ingredient[]) => MixOutcome;
   saveToPalette: (name: string, rgb: Rgb, hex: string, depth: number) => boolean;
   removeFromPalette: (id: string) => void;
+  renameSavedColor: (id: string, name: string) => void;
   playChallenge: (target: Rgb, ingredients: Ingredient[], isDaily: boolean) => ChallengeOutcome;
   useHint: () => string | null;
+  getHintPair: () => HintPair | null;
   toggleSound: () => void;
   reset: () => void;
+  importState: (parsed: unknown) => boolean;
+  /** Favourites live in a separate storage key so the v1 save format is untouched. */
+  favourites: string[];
+  toggleFavourite: (id: string) => void;
   lastPopup: Discovery | null;
   clearPopup: () => void;
 }
@@ -68,6 +79,7 @@ const GameContext = createContext<GameContextValue | null>(null);
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useLocalStorage<GameState>('colormix-save-v1', initialState);
+  const [favourites, setFavourites] = useLocalStorage<string[]>('colormix-favourites-v1', []);
   const [lastPopup, setLastPopup] = useState<Discovery | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -156,6 +168,28 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, palette: s.palette.filter((p) => p.id !== id) }));
   }, [setState]);
 
+  const renameSavedColor = useCallback((id: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setState((s) => ({ ...s, palette: s.palette.map((p) => (p.id === id ? { ...p, name: trimmed } : p)) }));
+  }, [setState]);
+
+  const toggleFavourite = useCallback((id: string) => {
+    setFavourites((prev) => (prev.includes(id) ? prev.filter((f) => f !== id) : [...prev, id]));
+  }, [setFavourites]);
+
+  const importState = useCallback((parsed: unknown): boolean => {
+    if (!parsed || typeof parsed !== 'object') return false;
+    const candidate = parsed as Partial<GameState>;
+    if (!Array.isArray(candidate.discoveries) || !candidate.discoveries.every(
+      (d) => d && typeof d.id === 'string' && typeof d.hex === 'string',
+    )) return false;
+    // Merge over defaults so older/partial saves gain any missing fields safely.
+    setState({ ...initialState(), ...candidate, palette: Array.isArray(candidate.palette) ? candidate.palette : [] });
+    setLastPopup(null);
+    return true;
+  }, [setState]);
+
   const playChallenge = useCallback((target: Rgb, ingredients: Ingredient[], isDaily: boolean): ChallengeOutcome => {
     const s = stateRef.current;
     const outcome = scoreChallenge(target, ingredients);
@@ -174,17 +208,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return outcome;
   }, [setState]);
 
-  const useHint = useCallback((): string | null => {
+  const getHintPair = useCallback((): HintPair | null => {
     const s = stateRef.current;
     if (s.hints <= 0) return null;
     const available = [
-      ...availableBases.map((b) => ({ id: b.id, name: b.name, rgb: b.rgb })),
-      ...s.palette.map((p) => ({ id: p.id, name: p.name, rgb: p.rgb })),
+      ...availableBases.map((b) => ({ id: b.id, name: b.name, rgb: b.rgb, depth: b.depth })),
+      ...s.palette.map((p) => ({ id: p.id, name: p.name, rgb: p.rgb, depth: p.depth })),
     ];
     const discovered = new Set(s.discoveries.map((d) => d.id));
+    const offset = s.totalMixes + s.discoveries.length;
     // rotating scan so consecutive hints differ
     for (let attempt = 0; attempt < available.length * available.length; attempt++) {
-      const i = attempt % available.length;
+      const i = (offset + attempt) % available.length;
       const j = (attempt * 7 + 3) % available.length;
       if (i === j) continue;
       const mixed = mixWeighted([
@@ -193,20 +228,30 @@ export function GameProvider({ children }: { children: ReactNode }) {
       ]);
       if (!discovered.has(bucketKey(mixed))) {
         setState({ ...s, hints: s.hints - 1 });
-        return `Try mixing ${available[i].name} + ${available[j].name} equally — that region is still undiscovered.`;
+        return {
+          aId: available[i].id, aName: available[i].name, aHex: rgbToHex(available[i].rgb), aRgb: available[i].rgb, aDepth: available[i].depth,
+          bId: available[j].id, bName: available[j].name, bHex: rgbToHex(available[j].rgb), bRgb: available[j].rgb, bDepth: available[j].depth,
+        };
       }
     }
-    return 'You have discovered every simple pair already — try chaining your saved colours!';
+    return null;
   }, [availableBases, setState]);
+
+  const useHint = useCallback((): string | null => {
+    const pair = getHintPair();
+    if (pair) return `Try mixing ${pair.aName} + ${pair.bName} equally — that region is still undiscovered.`;
+    return stateRef.current.hints <= 0 ? null : 'You have discovered every simple pair already — try chaining your saved colours!';
+  }, [getHintPair]);
 
   const toggleSound = useCallback(() => setState((s) => ({ ...s, soundOn: !s.soundOn })), [setState]);
   const reset = useCallback(() => { setState(initialState()); setLastPopup(null); }, [setState]);
 
   const value = useMemo<GameContextValue>(() => ({
-    state, level, availableBases, mix, saveToPalette, removeFromPalette,
-    playChallenge, useHint, toggleSound, reset, lastPopup,
+    state, level, availableBases, mix, saveToPalette, removeFromPalette, renameSavedColor,
+    playChallenge, useHint, getHintPair, toggleSound, reset, importState,
+    favourites, toggleFavourite, lastPopup,
     clearPopup: () => setLastPopup(null),
-  }), [state, level, availableBases, mix, saveToPalette, removeFromPalette, playChallenge, useHint, toggleSound, reset, lastPopup]);
+  }), [state, level, availableBases, mix, saveToPalette, removeFromPalette, renameSavedColor, playChallenge, useHint, getHintPair, toggleSound, reset, importState, favourites, toggleFavourite, lastPopup]);
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 }

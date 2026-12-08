@@ -36,6 +36,13 @@ export function hslToRgb({ h, s, l }: Hsl): Rgb {
 }
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Lightened variant of a hex colour (every channel moved 45% toward white) — for sparkles/gradients. */
+export function colorMixFallback(hex: string): string {
+  const { r, g, b } = hexToRgb(hex);
+  const lift = (v: number) => Math.round(v + (255 - v) * 0.45);
+  return rgbToHex({ r: lift(r), g: lift(g), b: lift(b) });
+}
+
 /* ---------- sRGB <-> OKLab (Björn Ottosson matrices) ---------- */
 interface OkLab { l: number; a: number; b: number }
 const srgbToLinear = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };

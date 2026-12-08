@@ -17,6 +17,29 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'collector', title: 'Palette Pro', description: 'Save 5 colours to your palette', icon: '🗂️' },
 ];
 
+/** Progress toward an achievement, for progress bars: current / target (target 0 = binary). */
+export function achievementProgress(id: string, state: GameState): { current: number; target: number } {
+  const n = state.discoveries.length;
+  const maxDepth = state.discoveries.reduce((m, d) => Math.max(m, d.depth), 0);
+  switch (id) {
+    case 'first-mix': return { current: Math.min(state.totalMixes, 1), target: 1 };
+    case 'first-discovery': return { current: state.discoveries.some((d) => d.depth > 0) ? 1 : 0, target: 1 };
+    case 'ten-colors': return { current: Math.min(n, 10), target: 10 };
+    case 'fifty-colors': return { current: Math.min(n, 50), target: 50 };
+    case 'hundred-colors': return { current: Math.min(n, 100), target: 100 };
+    case 'legendary': return { current: state.discoveries.some((d) => d.tier === 'Legendary') ? 1 : 0, target: 1 };
+    case 'epic': return { current: state.discoveries.some((d) => d.tier === 'Epic' || d.tier === 'Legendary') ? 1 : 0, target: 1 };
+    case 'deep-chain': return { current: Math.min(maxDepth, 3), target: 3 };
+    case 'perfect-match': return { current: Math.min(state.perfectMatches, 1), target: 1 };
+    case 'challenge-win': return { current: Math.min(state.challengesWon, 1), target: 1 };
+    case 'streak-3': return { current: Math.min(state.streak, 3), target: 3 };
+    case 'streak-7': return { current: Math.min(state.streak, 7), target: 7 };
+    case 'combo-5': return { current: Math.min(state.combo, 5), target: 5 };
+    case 'collector': return { current: Math.min(state.palette.length, 5), target: 5 };
+    default: return { current: 0, target: 1 };
+  }
+}
+
 export function evaluateAchievements(state: GameState): string[] {
   const earned = new Set(state.unlockedAchievements);
   const has = (id: string) => earned.has(id);

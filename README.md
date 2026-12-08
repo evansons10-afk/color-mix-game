@@ -65,6 +65,17 @@ multiplier is `1 + 0.25 × (combo − 1)`, capped at ×3 for discoveries made
 within 90 s of each other. Base colours themselves are seeded as Common
 discoveries worth 0 points.
 
+## v1.1 UI upgrade
+
+Hero mixing bowl with live OKLab liquid preview, drag-or-tap tray (Pointer
+Events), undo/redo and keyboard shortcuts (`Space` mix, `Backspace` undo,
+`C` clear, `1–9` add, `?` help), toasts, level-up celebrations, a Settings
+menu (sound, colour-blind name+hex labels, progress export/import JSON,
+type-`RESET` guarded reset), Codex search/favourites/detail drawer with
+OKLab values, live ΔE challenge meter, and a 3-step onboarding tour. The
+`colormix-save-v1` format is unchanged — old saves load as-is. Details:
+[`docs/UI_UPGRADE.md`](docs/UI_UPGRADE.md).
+
 ## Structure
 
 ```
